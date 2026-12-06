@@ -6,7 +6,8 @@ knitr::opts_chunk$set(
 
 ## ----setup--------------------------------------------------------------------
 library(SBMTrees)
-library(mitml)
+has_mitml <- requireNamespace("mitml", quietly = TRUE)
+if (has_mitml) library(mitml)
 library(lme4)
 
 ## ----prediction_sim-----------------------------------------------------------
@@ -33,11 +34,11 @@ model <- BMTrees_prediction(
    subject_id_test = data$subject_id_test,
    model = "BMTrees",
    binary = FALSE,
-   nburn = 1L, npost = 1L, skip = 1L, verbose = FALSE, seed = 1234
+   nburn = 10L, npost = 40L, verbose = FALSE, seed = 1234
  )
 
 # Posterior expectation for the testing dataset
-posterior_predictions <- model$post_predictive_y_test
+posterior_predictions <- model$post_expectation_y_test
 head(colMeans(posterior_predictions))
 
 ## ----prediction_evaluation----------------------------------------------------
@@ -57,7 +58,7 @@ upper_bounds <- apply(posterior_predictions, 2, quantile, probs = 0.975)
 
 # Check if true values fall within the intervals
 coverage <- mean(data$Y_test >= lower_bounds & data$Y_test <= upper_bounds)
-cat("95% Posterior Predictive Interval Coverage:", coverage * 100, "%\n")
+cat("95% Credible Interval Coverage:", coverage * 100, "%\n")
 
 
 
@@ -84,14 +85,14 @@ imputed_model <- sequential_imputation(X = data$data_M[,3:14], Y = data$data_M$Y
 imputed_data <- imputed_model$imputed_data
 dim(imputed_data) # Dimensions: posterior samples x observations x variables
 
-## ----imputation_evaluation----------------------------------------------------
+## ----imputation_evaluation, eval = has_mitml----------------------------------
 # create structure which can be used in mitml
 MI_data = list()
 for (i in 1:dim(imputed_data)[1]) {
   MI_data[[i]] = cbind(as.data.frame(imputed_data[i,,]), data$Z, data$data_M$subject_id)
   colnames(MI_data[[i]]) = c(colnames(data$data_M[,3:14]), "Y", "Z1", "Z2", "subject_id")
 }
-MI_data <- as.mitml.list(MI_data)  # Replace with actual datasets
+MI_data <- as.mitml.list(MI_data)  # Convert to mitml list for pooling
 # Fit the model on each imputed dataset
 lmm_results <- with(MI_data, lmer(Y ~ X_1 + X_2 + X_3 + X_4 + X_5 + X_6
                                   + X_7 + X_8 + X_9 + X_10 + X_11 + X_12

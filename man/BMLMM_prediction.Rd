@@ -16,10 +16,8 @@ BMLMM_prediction(
   binary = FALSE,
   nburn = 3000L,
   npost = 4000L,
-  skip = 1L,
   verbose = TRUE,
   seed = NULL,
-  tol = 1e-20,
   add_intercept = TRUE
 )
 }
@@ -55,14 +53,10 @@ Default: \code{3000L}.}
 
 \item{npost}{An integer specifying the number of posterior samples to collect. Default: \code{4000L}.}
 
-\item{skip}{An integer indicating the thinning interval for MCMC samples. Default: \code{1L}.}
-
-\item{verbose}{Logical. If \code{TRUE}, displays MCMC progress. If \code{FALSE}, shows a progress bar.
+\item{verbose}{Logical. If \code{TRUE}, prints MCMC iteration details. If \code{FALSE}, displays a progress bar.
 Default: \code{TRUE}.}
 
-\item{seed}{An optional integer for setting the random seed to ensure reproducibility. Default: \code{NULL}.}
-
-\item{tol}{A numeric tolerance value to prevent numerical overflow and underflow in the model. Default: \code{1e-20}.}
+\item{seed}{An optional integer for setting the random seed for reproducibility. Default: \code{NULL}.}
 
 \item{add_intercept}{Logical. If \code{TRUE}, adds a column of ones (intercept) to the covariate matrices
 \code{X_train} and \code{X_test}. Default: \code{TRUE}.}
@@ -77,11 +71,11 @@ A list containing posterior samples and predictions:
 \item{post_lambda_F}{Posterior samples of lambda parameter in DP normal mixture on random-effects.}
 \item{post_B}{Posterior samples of the coefficients in random effects.}
 \item{post_random_effect_train}{Posterior samples of random effects for training data.}
-\item{post_sigma}{Posterior samples of error deviation.}
-\item{post_expectation_y_train}{Posterior expectations of training data outcomes, equal to fixed-effects + random effects.}
-\item{post_expectation_y_test}{Posterior expectations of testing data outcomes, equal to fixed-effects + random effects.}
-\item{post_predictive_y_train}{Posterior predictive distributions for training outcomes, equal to fixed-effects + random effects + predictive residual.}
-\item{post_predictive_y_test}{Posterior predictive distributions for testing outcomes, equal to fixed-effects + random effects + predictive residual.}
+\item{post_sigma}{Posterior samples of the error standard deviation.}
+\item{post_expectation_y_train}{Posterior expectations of training data outcomes, equal to fixed-effects + random effects (with \code{binary = TRUE}, the probability that the outcome is 1).}
+\item{post_expectation_y_test}{Posterior expectations of testing data outcomes, equal to fixed-effects + random effects (with \code{binary = TRUE}, the probability that the outcome is 1).}
+\item{post_predictive_y_train}{Posterior predictive distributions for training outcomes, equal to fixed-effects + random effects + predictive residual (with \code{binary = TRUE}, draws of 0 or 1).}
+\item{post_predictive_y_test}{Posterior predictive distributions for testing outcomes, equal to fixed-effects + random effects + predictive residual (with \code{binary = TRUE}, draws of 0 or 1).}
 \item{post_eta}{Posterior samples of location parameters in DP normal mixture on random errors.}
 \item{post_mu}{Posterior samples of location parameters in DP normal mixture on random effects.}
 }
@@ -89,11 +83,11 @@ A list containing posterior samples and predictions:
 \description{
 Provides predictions for outcomes in longitudinal data using Bayesian Mixed
 Linear Models (BMLMM). Unlike the tree-based variant, this function assumes a linear relationship
-for fixed effects while maintaining the flexible centralized Dirichlet Process (DP) framework for
-random effects and residuals. It predicts values for test data while accounting for complex error structures.
+for fixed effects, with centralized Dirichlet Process (DP) priors for
+random effects and residuals. It predicts values for test data under the residual and random-effects priors selected by the model.
 }
 \note{
-This function utilizes modified C++ code originally derived from the
+This function uses modified C++ code originally derived from the
 BART3 package (Bayesian Additive Regression Trees). The original package
 was developed by Rodney Sparapani and is licensed
 under GPL-2. Modifications were made by Jungang Zou, 2024.
@@ -117,7 +111,7 @@ model <- BMLMM_prediction(
    subject_id_test = data$subject_id_test,
    model = "BMTrees",
    binary = FALSE,
-   nburn = 0L, npost = 1L, skip = 1L, verbose = FALSE, seed = 1
+   nburn = 0L, npost = 1L, verbose = FALSE, seed = 1
 )
 }
 \references{

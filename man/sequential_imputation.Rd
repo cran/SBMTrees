@@ -10,90 +10,103 @@ sequential_imputation(
   Z = NULL,
   subject_id,
   type,
+  time_invariant = NULL,
   binary_outcome = FALSE,
   model = c("BMTrees", "BMTrees_R", "BMTrees_RE", "mixedBART"),
   outcome_model = c("BMTrees", "BMLM"),
   nburn = 0L,
   npost = 3L,
   skip = 1L,
+  ncores = 1,
   verbose = TRUE,
   seed = NULL,
-  tol = 1e-20,
   k = 2,
   ntrees = 200,
   reordering = TRUE,
-  pi_DP = 0.99
+  ordering = c("binary_asc", "continuous_asc", "binary_desc", "continuous_desc"),
+  pi_DP = 0.9
 )
 }
 \arguments{
-\item{X}{A matrix of missing covariates.}
+\item{X}{A matrix of covariates, possibly with missing values.}
 
-\item{Y}{A vector of missing outcomes (numeric or logical).}
+\item{Y}{A vector of outcomes, possibly with missing values (numeric or logical).}
 
-\item{Z}{A matrix of complete random predictors. Default: \code{NULL}.}
+\item{Z}{A matrix of complete random predictors. Default: \code{NULL} (a random intercept).}
 
 \item{subject_id}{A vector of subject IDs corresponding to the rows of \code{X} and \code{Y}. Can be integer, factor, or character.}
 
-\item{type}{A vector indicating whether each covariate in \code{X} is binary (1) or continuous (0).}
+\item{type}{A vector indicating whether each covariate in \code{X} is \code{"binary"} (or 1) or \code{"continuous"} (or 0).}
+
+\item{time_invariant}{A vector indicating whether each covariate in \code{X} is time-invariant (\code{TRUE}) or not (\code{FALSE}), or the positions
+or names of the time-invariant columns of \code{X}. Default: \code{NULL} (all \code{FALSE}).}
 
 \item{binary_outcome}{A logical value indicating whether the outcome \code{Y} is binary. Default: \code{FALSE}.}
 
-\item{model}{A character vector specifying the imputation model for the covariates. Options are \code{"BMTrees"} (default),
+\item{model}{A character vector specifying the imputation model for the covariates and the DP components of the outcome model. Options are \code{"BMTrees"} (default),
 \code{"BMTrees_R"} (residual DP), \code{"BMTrees_RE"} (random effect DP), and \code{"mixedBART"}.}
 
 \item{outcome_model}{A character vector specifying the model used for the outcome. Options are \code{"BMTrees"} (default) or
-\code{"BMLM"} (Bayesian Mixed Linear Model). If \code{"BMLM"} is selected, posterior estimates for beta and sigma are returned.}
+\code{"BMLM"} (Bayesian Mixed Linear Model). If \code{"BMLM"} is selected, posterior samples of beta are also returned.}
 
 \item{nburn}{An integer specifying the number of burn-in iterations. Default: \code{0}.}
 
 \item{npost}{An integer specifying the number of sampling iterations. Default: \code{3}.}
 
-\item{skip}{An integer specifying the interval for keeping samples in the sampling phase. Default: \code{1}.}
+\item{skip}{An integer specifying the thinning interval for the imputed data sets. Default: \code{1}.}
 
-\item{verbose}{A logical value indicating whether to display progress and MCMC information. Default: \code{TRUE}.}
+\item{ncores}{An integer specifying the number of threads for parallel computation. Default: \code{1}.}
+
+\item{verbose}{A logical value indicating whether to display MCMC information (TRUE) or a progress bar (FALSE). Default: \code{TRUE}.}
 
 \item{seed}{A random seed for reproducibility. Default: \code{NULL}.}
 
-\item{tol}{A small numerical tolerance to prevent numerical overflow or underflow in the model. Default: \code{1e-20}.}
-
-\item{k}{A numeric value for the BART prior parameter controlling the standard deviation of the terminal node values. Default: \code{2.0}.}
+\item{k}{A numeric value for the BART prior parameter controlling the standard deviation of the terminal node values (the models of binary covariates use 2). Default: \code{2.0}.}
 
 \item{ntrees}{An integer specifying the number of trees in BART. Default: \code{200}.}
 
 \item{reordering}{A logical value indicating whether to apply a reordering strategy for sorting covariates based on missingness. Default: \code{TRUE}.}
 
-\item{pi_DP}{A value between 0 and 1 for calculating the empirical prior in the DP prior. Default: \code{0.99}.}
+\item{ordering}{A character string specifying the order of the conditional models when \code{reordering = TRUE}. Options are \code{"binary_asc"} (default),
+\code{"continuous_asc"}, \code{"binary_desc"} and \code{"continuous_desc"}: the named type comes first, and the covariates of each type are ordered by
+increasing (\code{asc}) or decreasing (\code{desc}) number of missing values.}
+
+\item{pi_DP}{A value between 0 and 1 for calculating the empirical prior in the DP prior. Default: \code{0.9}.}
 }
 \value{
 A list containing:
 \item{imputed_data}{A three-dimensional array of imputed data with dimensions \code{(npost / skip, N, p + 1)}, where \code{N} is the number of observations and \code{p} is the number of covariates. The last column represents the outcome \code{Y}.}
-\item{posterior_sigma}{(Only if \code{outcome_model = "BMLM"}) A vector of posterior samples for the error standard deviation.}
-\item{posterior_beta}{(Only if \code{outcome_model = "BMLM"}) A matrix of posterior samples for the regression coefficients.}
+\item{posterior_sigma}{A vector of posterior samples for the error standard deviation of the outcome model.}
+\item{posterior_beta}{(Only if \code{outcome_model = "BMLM"}) A matrix of posterior samples for the regression coefficients, with one row per posterior iteration.}
+\item{posterior_cdp}{A matrix of posterior samples for the DP parameters of the outcome model and the random-effects covariance matrix (columns \code{M}, \code{lambda}, \code{K_residual}, \code{M_re}, \code{B_lambda}, \code{K_re}, \code{Sigma_1_1}, ...).}
+\item{timing}{A named vector of running times in seconds.}
 }
 \description{
 Implements sequential imputation for missing covariates and outcomes in longitudinal data.
-The function uses a Bayesian non-parametric framework with mixed-effects models to handle both
+The function uses a Bayesian non-parametric framework with mixed-effects models that accommodate both
 normal and non-normal random effects and errors. It sequentially imputes missing values by constructing
-univariate models in a fixed order, initializing with LOCF/NOCB, and ensuring consistency with a valid joint distribution.
+univariate models in a fixed order, initializing with LOCF/NOCB, with imputations consistent with a valid joint distribution.
 }
 \details{
-The function builds on the Bayesian Trees Mixed-Effects Model (BMTrees), which extends Mixed-Effects
-BART by using centralized Dirichlet Process Normal Mixture priors. This framework handles non-normal
-random effects and errors, addresses model misspecification, and captures complex relationships.
+The function extends the Bayesian Trees Mixed-Effects Model (BMTrees), which extends Mixed-Effects
+BART by using centralized Dirichlet Process Normal Mixture priors for non-normal
+random effects and errors. This framework reduces sensitivity to model misspecification and models complex relationships.
 
 The algorithm initializes missing values using Last Observation Carried Forward (LOCF) and Next Observation Carried Backward (NOCB)
 before starting the MCMC sequential imputation process.
 }
 \note{
-This function utilizes modified C++ code originally derived from the
+This function uses modified C++ code originally derived from the
 BART3 package (Bayesian Additive Regression Trees). The original package
 was developed by Rodney Sparapani and is licensed
 under GPL-2. Modifications were made by Jungang Zou, 2024.
 }
 \examples{
-data <- simulation_imputation(NNY = TRUE, NNX = TRUE, n_subject = 10, seed = 123)
-BMTrees <- sequential_imputation(X = data$data_M[,3:5], Y = data$data_M$Y, Z = data$Z,
-  subject_id = data$data_M$subject_id, type = c(0, 0, 0),
+data <- simulation_imputation(NNY = TRUE, NNX = TRUE, n_subject = 10, seed = 123,
+  time_invariant = TRUE)
+BMTrees <- sequential_imputation(X = data$data_M[,c(3,4,5,15,16)], Y = data$data_M$Y,
+  Z = data$Z, subject_id = data$data_M$subject_id, type = c(0, 0, 0, 0, 1),
+  time_invariant = c(FALSE, FALSE, FALSE, TRUE, TRUE),
   outcome_model = "BMLM", binary_outcome = FALSE, model = "BMTrees", nburn = 0,
   npost = 1, skip = 1, verbose = FALSE, seed = 123)
 

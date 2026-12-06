@@ -34,6 +34,7 @@
 #include "info.h"
 #include "bartfuns.h"
 #include "bd.h"
+#include "bart_gibbs.h"
 #include <ctime>
 
 class bart {
@@ -405,7 +406,7 @@ public:
      if(nxp==0) { //no parent, nx is the top and only node
        Pnogy=1.0;
      } else {
-       if(nxp->ntype() == 'n') { //if parent is a nog, number of nogs same at x and y
+       if(nxp->isnog()) { //if parent is a nog, number of nogs same at x and y (isnog: ntype() returns 't' for the root even when it is a nog)
          Pnogy = 1.0/nnogs;
        } else { //if parent is not a nog, y has one more nog.
          Pnogy = 1.0/(nnogs+1.0);
@@ -710,6 +711,8 @@ public:
    void draw(double sigma, rn& gen)
    {
      size_t i=0;
+     bmv::make_kidx(xi, di, kidx);   // cutpoint index of every observation (x may change between calls)
+     gw.lt.set(n, sigma, pi.tau);    // leaf log likelihood table for the split-rule update (sigma and tau are fixed within the sweep)
      for(size_t j=0;j<m;j++) {
        fit3(t[j],xi,p,n,x,ftemp);
        for(size_t k=0;k<n;k++) {
@@ -718,6 +721,7 @@ public:
        }
        //cout << aug << std::endl;
        if(bd(t[j],xi,di,pi,sigma,nv,pv,aug,gen)) i++;
+       bmv::gibbs_all(t[j],xi,di,pi,nv,pv,&kidx[0],gw,gen,0);   // update of every splitting rule (bart_gibbs.h: MH variable, Gibbs cutpoint)
        drmu(t[j],xi,di,pi,sigma,gen);
        fit3(t[j],xi,p,n,x,ftemp);
        for(size_t k=0;k<n;k++) allfit[k] += ftemp[k];
@@ -795,6 +799,8 @@ protected:
    double *grp;
    std::vector<size_t> nv;
    std::vector<double> pv, lpv;
+   std::vector<int> kidx;   // cutpoint indices for the update of the splitting rules
+   bmv::GibbsWork gw;       // working storage of the split-rule update (bart_gibbs.h)
 };
 
 #endif
